@@ -35,47 +35,88 @@ It exists so the stack of my new job (**React, FastAPI, Microsoft Azure**) feels
 | Payments | Stripe Checkout + webhooks, test mode, Stripe CLI for local webhooks |
 | Tests | pytest (backend) |
 
-## Architecture: feature-first, simple layers
+## Architecture: clean architecture, feature-first
+
+The same shape I use in my own projects: the **zero_40_flutter** feature structure (`domain` / `data` / `presentation`) and the **Laravel module** pattern (Services → Repositories behind interfaces). Every feature owns all of its code; delete its folder and the feature is gone.
+
+Data flows one way. Each layer only knows the one below it, through an interface:
 
 ```text
-smart-notes/
-├── AGENTS.md  CLAUDE.md  README.md  compose.yaml
-├── docs/            spec.md, todos.md
-├── backend/
-│   ├── app/
-│   │   ├── main.py              # creates the app, CORS, includes routers
-│   │   ├── core/                # config, database, security, rate limit, shared dependencies
-│   │   └── features/
-│   │       ├── auth/            # router.py, service.py, repository.py, schemas.py, models.py
-│   │       ├── notes/
-│   │       ├── ai/
-│   │       └── billing/
-│   ├── alembic/
-│   └── tests/
-└── frontend/
-    └── src/
-        ├── app/                 # routes (pages + layouts)
-        ├── features/            # auth/, notes/, billing/: api.ts, hooks, components
-        └── lib/                 # api-client.ts, config.ts, query-client
+Backend:   Router → Service → Repository (interface) ← RepositoryImpl → SQLAlchemy model → Postgres
+Frontend:  Page → hook (TanStack Query) → Repository (interface) ← RepositoryImpl → api-client → FastAPI
 ```
 
-| Layer | Job | Backend | Frontend |
-| --- | --- | --- | --- |
-| Presentation | HTTP or UI only, kept thin | `router.py` | `app/` pages, `features/*/components` |
-| Logic | Rules and use cases | `service.py` | hooks in `features/*` |
-| Data access | Database, Stripe, AI, API calls | `repository.py`, small clients | `features/*/api.ts` through `lib/api-client.ts` |
-| Shapes | Data models | `schemas.py` (Pydantic), `models.py` (SQLAlchemy) | TypeScript types next to `api.ts` |
+### Backend (FastAPI)
+
+```text
+backend/app/
+├── main.py                         # creates the app, CORS, error handlers, includes each feature's router
+├── core/                           # shared plumbing only, no feature logic
+│   ├── config.py                   # Settings (pydantic-settings): the only place that reads env vars
+│   ├── database.py                 # engine, session, Base, get_db
+│   ├── security.py                 # password hashing, JWT create/decode
+│   ├── rate_limit.py               # small in-memory limiter
+│   └── exceptions.py               # NotFoundError, ConflictError…, mapped to HTTP codes in main.py
+└── features/
+    └── notes/                      # auth/, ai/ and billing/ follow the same shape
+        ├── domain/                 # pure Python: no FastAPI, no SQLAlchemy
+        │   ├── entities/note.py                    # Note dataclass
+        │   └── repositories/note_repository.py     # NoteRepository (abstract)
+        ├── data/
+        │   ├── models/note_model.py                # SQLAlchemy table
+        │   └── repositories/note_repository_impl.py
+        ├── application/
+        │   └── services/note_service.py            # business rules; depends on NoteRepository only
+        ├── presentation/
+        │   ├── routers/note_router.py              # HTTP only: parse, call the service, return a schema
+        │   └── schemas/                            # Pydantic request/response models
+        └── dependencies.py         # wiring: builds the service with its repository (like notes_injection.dart)
+```
+
+### Frontend (Next.js)
+
+```text
+frontend/src/
+├── app/                            # routes only: each page.tsx renders a feature page, nothing else
+├── core/
+│   ├── config/config.ts            # the only file that reads process.env
+│   ├── api/api-client.ts           # fetch wrapper: base URL, Bearer token, refresh once on 401
+│   └── providers/                  # QueryClientProvider, AuthProvider
+├── features/
+│   └── notes/                      # auth/ and billing/ follow the same shape
+│       ├── domain/
+│       │   ├── entities/note.ts                    # Note type
+│       │   └── repositories/notes-repository.ts    # NotesRepository interface
+│       ├── data/
+│       │   ├── dto/note-dto.ts                     # API JSON shape + toNote() mapper
+│       │   └── repositories/notes-repository-impl.ts
+│       ├── presentation/
+│       │   ├── hooks/              # useNotes, useCreateNote… (TanStack Query: the "cubit" for server data)
+│       │   ├── pages/              # NotesListPage, NoteDetailPage
+│       │   └── components/         # NoteCard, NoteForm…
+│       └── notes-injection.ts      # creates the repository instance the hooks use
+└── shared/                         # reusable UI and helpers: components/ui, utils, constants
+```
+
+| Layer | Job | Knows about |
+| --- | --- | --- |
+| **domain** | Entities and repository interfaces | Nothing else: no framework, no database, no HTTP |
+| **data** | Talks to the outside: Postgres, the API, Stripe, the AI | domain |
+| **application** (backend) / **hooks** (frontend) | Business rules and use cases | domain interfaces only |
+| **presentation** | HTTP routes or UI, kept thin | application / hooks |
 
 Rules:
 
-- **One direction:** presentation → logic → data access.
-- **One file per layer per feature** (this is a 4-day project). Split a file when it passes about 200 lines.
-- **Features don't import each other's repositories.** Use the other feature's service.
+- **One direction:** presentation → application → domain ← data. Nothing imports "upwards".
+- **Depend on interfaces at the boundary.** Services take a `NoteRepository`, never the SQLAlchemy implementation. Tests pass a fake with the same methods.
+- **Wiring lives in one file per feature** (`dependencies.py`, `*-injection.ts`).
+- **One service per feature**, like the Laravel modules. No separate class per use case, and no empty layers: a feature only gets the folders it needs (`ai` has no table, so no `models/`).
+- **Features don't import each other's data layer.** Use the other feature's service.
 - **Every user-owned query filters by `user_id`.** Another user's note is a `404`, never a `403`, so we don't reveal it exists.
 
 ## Configuration
 
-One settings module per app: `backend/app/core/config.py` (pydantic-settings, reads `.env`, fails at startup if a key is missing) and `frontend/src/lib/config.ts` (the only file that reads `process.env`). Nothing else reads env vars.
+One settings module per app: `backend/app/core/config.py` (pydantic-settings, reads `.env`, fails at startup if a key is missing) and `frontend/src/core/config/config.ts` (the only file that reads `process.env`). Nothing else reads env vars.
 
 ## Dependencies
 

@@ -1,0 +1,15 @@
+# Local services for development. Start with: docker compose up -d db
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: smartnotes
+      POSTGRES_PASSWORD: smartnotes
+      POSTGRES_DB: smartnotes
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

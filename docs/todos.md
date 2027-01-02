@@ -16,7 +16,7 @@ Each step goes: Claude explains the idea → you build → you run it → Claude
 **Goal:** Postgres, an empty FastAPI app and an empty Next.js app all running and talking to each other.
 
 - [x] 🤖 Project folder, `AGENTS.md`, `docs/spec.md`, this checklist, `.gitignore`, `README.md`
-- [ ] ✍️ Install **Docker Desktop** (free for personal use) and open it once
+- [x] ✍️ Install **Docker Desktop** (free for personal use) and open it once
 - [ ] 🤝 `compose.yaml`: a Postgres 17 service with a named volume; `docker compose up -d db`
 - [ ] 🤝 Backend: `uv init`, then add the packages: `fastapi[standard]`, `sqlalchemy`, `psycopg[binary]`, `alembic`, `pydantic-settings`, `pyjwt`, `pwdlib[argon2]`, `stripe`
 - [ ] 🤝 `app/core/config.py` (pydantic-settings) + `.env` + `.env.example`
@@ -24,7 +24,7 @@ Each step goes: Claude explains the idea → you build → you run it → Claude
 - [ ] 🤝 `app/core/database.py`: engine, session, `Base`, a `get_db` dependency
 - [ ] 🤝 Alembic: `alembic init`, then wire it to our settings and `Base`
 - [ ] ✍️ Frontend: `npx create-next-app@latest frontend` (TypeScript, Tailwind, App Router, `src/`, ESLint)
-- [ ] ✍️ `src/lib/config.ts` + a home page that calls `/health` and shows "API: ok"
+- [ ] ✍️ `src/core/config/config.ts` + a home page that calls `/health` and shows "API: ok"
 
 **Done when:** `docker compose ps` shows the db running, `localhost:8000/docs` opens, and `localhost:3000` shows "API: ok".
 
@@ -63,7 +63,7 @@ Each step goes: Claude explains the idea → you build → you run it → Claude
 
 **Goal:** the full app working in the browser.
 
-- [ ] 🤝 `lib/api-client.ts`: base URL, Bearer header, refresh once on `401`, then retry
+- [ ] 🤝 `core/api/api-client.ts`: base URL, Bearer header, refresh once on `401`, then retry
 - [ ] 🤝 Auth context: holds the access token in memory, restores the session on load, logout
 - [ ] ✍️ `/register` and `/login` pages with field errors and loading buttons
 - [ ] 🤝 Protected layout that redirects to `/login`

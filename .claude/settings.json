@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(brew info *)",
+      "Bash(sysctl -n machdep.cpu.brand_string)",
+      "Bash(codesign -dv --verbose=2 /Applications/Docker.app)",
+      "Bash(spctl -a -vv /Applications/Docker.app)",
+      "Bash(command -v docker)",
+      "Bash(docker --version)",
+      "Bash(docker compose *)",
+      "Bash(docker info *)",
+      "Bash(grep -nA60 -iE \"^## \\(structure|folder|architecture|layout\\)\")",
+      "Bash(grep -nA60 -iE \"^## \\(structure|folder|architecture|layout\\)\" frontend/AGENTS.md)"
+    ]
+  }
+}
